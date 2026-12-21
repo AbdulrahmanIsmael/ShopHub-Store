@@ -1,6 +1,25 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 import Product from "../models/product.model.js";
 
-import { handleError } from "../utils/errorHandler.js";
+import { deleteFile } from "../utils/file.js";
+
+import { handleError, handleServerError } from "../utils/errorHandler.js";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const deleteProductImage = async (imageUrl) => {
+  if (!imageUrl || /^https?:\/\//i.test(imageUrl)) return;
+  const imagePath = path.join(
+    __dirname,
+    "..",
+    "images",
+    path.basename(imageUrl),
+  );
+  await deleteFile(imagePath);
+};
 
 // get the add product admin page
 export const getAddProductPage = (req, res) => {
@@ -64,16 +83,18 @@ export const getAdminProductsPage = async (req, res) => {
 };
 
 // Post request to edit an existing product
-export const postEditProduct = async (req, res) => {
+export const postEditProduct = async (req, res, next) => {
   try {
     const {
       productId,
       productName,
       productQuantity,
       productPrice,
-      productImage,
       productDesc,
     } = req.body;
+
+    const image = req.file;
+
     const product = await Product.findById(productId);
     if (!product || product.userId.toString() !== req.session.userId)
       return res.redirect("/");
@@ -81,36 +102,49 @@ export const postEditProduct = async (req, res) => {
     product.title = productName;
     product.price = productPrice;
     product.quantity = productQuantity;
-    product.imageUrl = productImage;
     product.description = productDesc;
+    if (image) {
+      await deleteProductImage(product.imageUrl);
+      product.imageUrl = "/" + image.filename;
+    }
+
     await product.save();
     res.redirect("/admin/products");
   } catch (err) {
-    console.error(err);
+    handleServerError(err, 500, next);
   }
 };
 
-export const postDeleteProduct = async (req, res) => {
+export const postDeleteProduct = async (req, res, next) => {
   try {
     const productId = req.params.productId;
+    const product = await Product.findById(productId);
+
+    if (!product || product.userId.toString() !== req.session.userId)
+      return res.redirect("/");
+
+    await deleteProductImage(product.imageUrl);
 
     await Product.deleteOne({ _id: productId, userId: req.session.userId });
     res.redirect("/admin/products");
   } catch (err) {
-    console.error(err);
+    handleServerError(err, 500, next);
   }
 };
 
 // add new product (POST)
-export const postProducts = async (req, res) => {
+export const postAddProduct = async (req, res, next) => {
   try {
-    const {
-      productName,
-      productQuantity,
-      productPrice,
-      productImage,
-      productDesc,
-    } = req.body;
+    const { productName, productQuantity, productPrice, productDesc } =
+      req.body;
+
+    const image = req.file;
+    if (!image) {
+      req.flash("error", "Attached image file not supported!");
+      return res.redirect("/admin/add-product");
+    }
+    const productImage = "/" + req.file.filename;
+
     const product = new Product({
       title: productName,
       price: productPrice,
@@ -124,6 +158,6 @@ export const postProducts = async (req, res) => {
     console.log("Created product!");
     res.redirect("/admin/products");
   } catch (err) {
-    console.error(err);
+    handleServerError(err, 500, next);
   }
 };

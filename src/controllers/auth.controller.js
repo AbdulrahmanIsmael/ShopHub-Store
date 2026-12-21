@@ -1,5 +1,7 @@
 import { sendgridApiKey, port } from "../config/env.js";
 
+import { handleServerError } from "../utils/errorHandler.js";
+
 import { randomBytes } from "crypto";
 import { createTransport } from "nodemailer";
 import { hash } from "bcryptjs";
@@ -67,6 +69,8 @@ export const postSignup = async (req, res) => {
     });
   } catch (err) {
     console.error(err);
+    req.flash("error", "Something went wrong, please try again later!");
+    res.redirect("/signup");
   }
 };
 
@@ -106,12 +110,10 @@ export const postLogin = async (req, res) => {
   }
 };
 
-export const postLogout = (req, res) => {
+export const postLogout = (req, res, next) => {
   req.session.destroy((err) => {
-    if (err) {
-      console.error(err);
-      return res.status(500).send("Error while logging out.");
-    }
+    if (err) return handleServerError(err, 500, next);
+
     res.redirect("/");
   });
 };

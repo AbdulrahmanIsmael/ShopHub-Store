@@ -1,7 +1,16 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import PDFDocument from "pdfkit";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 import Product from "../models/product.model.js";
 import Order from "../models/order.model.js";
 
-import { handleError } from "../utils/errorHandler.js";
+import { handleError, handleServerError } from "../utils/errorHandler.js";
 
 // get the main page
 export const getHome = async (req, res) => {
@@ -52,8 +61,57 @@ export const getOrders = async (req, res) => {
   }
 };
 
+export const getInvoice = async (req, res, next) => {
+  try {
+    const orderId = req.params.orderId;
+    const order = await Order.checkOrderIdentity(orderId, req.user._id);
+    if (!order)
+      throw new Error(
+        "You can't download an invoice that doesn't belong to you",
+      );
+
+    const invoiceName = `${orderId}-invoice.pdf`;
+    const invoicePath = path.join(
+      __dirname,
+      "..",
+      "data",
+      "invoices",
+      invoiceName,
+    );
+
+    const pdfDoc = new PDFDocument();
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${invoiceName}"`,
+    );
+
+    pdfDoc.pipe(fs.createWriteStream(invoicePath));
+    pdfDoc.pipe(res);
+
+    pdfDoc.fontSize(26).text("Invoice", {
+      underline: true,
+      align: "center",
+    });
+
+    let total = 0;
+    order.products.forEach((prod) => {
+      total += +prod.price * +prod.quantity;
+      pdfDoc
+        .fontSize(14)
+        .text(`${prod.title} - ${prod.quantity} x $${prod.price}`);
+    });
+    pdfDoc.fontSize(20).text(`Total Price: $${total}`);
+
+    pdfDoc.end();
+  } catch (err) {
+    next(err);
+  }
+};
+
 // add product to cart
-export const postCart = async (req, res) => {
+export const postCart = async (req, res, next) => {
   try {
     const user = req.user;
     const productId = req.body.productId;
@@ -61,18 +119,22 @@ export const postCart = async (req, res) => {
     await user.addToCart(productId);
     res.redirect("/cart");
   } catch (err) {
-    console.error(err);
+    handleServerError(err, 500, next);
   }
 };
 
-export const postRemoveFromCart = async (req, res) => {
-  const user = req.user;
-  await user.removeItemFromCart(req.body.productId);
-  res.redirect("/cart");
+export const postRemoveFromCart = async (req, res, next) => {
+  try {
+    const user = req.user;
+    await user.removeItemFromCart(req.body.productId);
+    res.redirect("/cart");
+  } catch (err) {
+    handleServerError(err, 500, next);
+  }
 };
 
 // post new order
-export const postOrder = async (req, res) => {
+export const postOrder = async (req, res, next) => {
   try {
     const user = req.user;
     const populatedUser = await user.populate("cart.items.productId");
@@ -81,6 +143,6 @@ export const postOrder = async (req, res) => {
     await user.clearCart();
     res.redirect("/orders");
   } catch (err) {
-    console.error(err);
+    handleServerError(err, 500, next);
   }
 };

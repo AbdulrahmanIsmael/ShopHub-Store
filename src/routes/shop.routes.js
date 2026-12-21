@@ -4,6 +4,7 @@ import {
   getCart,
   getHome,
   getOrders,
+  getInvoice,
   postCart,
   postOrder,
   postRemoveFromCart,
@@ -18,5 +19,6 @@ router.post("/cart", isAuth, postCart);
 router.post("/delete-from-cart", isAuth, postRemoveFromCart);
 router.post("/orders", isAuth, postOrder);
 router.get("/orders", isAuth, getOrders);
+router.get("/orders/:orderId", isAuth, getInvoice);
 
 export default router;

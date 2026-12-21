@@ -50,6 +50,16 @@ orderSchema.statics.createOrder = async function (cartItems, userId) {
   }
 };
 
+orderSchema.statics.checkOrderIdentity = async function (orderId, userId) {
+  try {
+    const order = await this.findById(orderId);
+    if (!order) return false;
+    return order.userId.toString() === userId.toString() ? order : false;
+  } catch (err) {
+    throw new Error(err);
+  }
+};
+
 const Order = model("Order", orderSchema);
 
 export default Order;

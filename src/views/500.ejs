@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <%- include("./includes/metadata.ejs") %>
+  </head>
+  <body>
+    <div class="error-page">
+      <div class="error-container">
+        <span class="error-emoji">⚙️</span>
+        <h1 class="error-code">500</h1>
+        <h2 class="error-title">Something Went Wrong</h2>
+        <p class="error-message">
+          There is a problem on our end and we're working on fixing it. Please
+          try again later.
+        </p>
+        <div class="error-actions">
+          <a href="/products" class="error-link">← Back to Products</a>
+          <a href="/" class="error-link secondary">Go Home</a>
+        </div>
+      </div>
+    </div>
+    <%- include("./includes/footer.ejs") %>
+  </body>
+</html>

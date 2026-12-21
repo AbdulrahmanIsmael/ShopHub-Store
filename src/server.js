@@ -1,8 +1,9 @@
 import { port, mongodbUri, sessionSecret } from "./config/env.js";
 
 import express from "express";
-import process from "process";
-import path from "path";
+import process from "node:process";
+import path from "node:path";
+import fs from "node:fs";
 import { fileURLToPath, pathToFileURL } from "url";
 
 import csrf from "@dr.pogodin/csurf";
@@ -10,6 +11,7 @@ import csrf from "@dr.pogodin/csurf";
 import session from "express-session";
 import connectMongoDBSession from "connect-mongodb-session";
 import flash from "connect-flash";
+import multer from "multer";
 
 import mongoose from "mongoose";
 
@@ -20,7 +22,11 @@ import productsRouter from "./routes/products.routes.js";
 import shopRouter from "./routes/shop.routes.js";
 import authRouter from "./routes/auth.routes.js";
 
-import { getErrorPage } from "./controllers/error.controller.js";
+import {
+  getNotFoundPage,
+  getServerErrorPage,
+} from "./controllers/error.controller.js";
+import { handleServerError } from "./utils/errorHandler.js";
 
 const app = express();
 
@@ -37,6 +43,22 @@ const store = new MongoDbSession({
   databaseName: "shop", // used in case db name not in the uri string
   collection: "sessions",
 });
+
+// multer storage configuration
+const imageStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const imagesDir = path.join(__dirname, "images");
+
+    if (!fs.existsSync(imagesDir)) fs.mkdirSync(imagesDir);
+
+    cb(null, imagesDir);
+  },
+  filename: (req, file, cb) => {
+    const hash = new Date().toISOString().replace(/:/g, "-");
+    cb(null, `${hash}_${file.originalname}`);
+  },
+});
+
 // getting csrf middleware for configuring csrf
 const csrfProtection = csrf.default ? csrf.default() : csrf();
 
@@ -44,11 +66,27 @@ const csrfProtection = csrf.default ? csrf.default() : csrf();
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 
-// Request body parsers
-app.use(express.urlencoded({ extended: true }));
+// body parser for forms
+app.use(express.urlencoded({ extended: false }));
 app.use(express.json());
+// multer configuration for image file input
+app.use(
+  multer({
+    storage: imageStorage,
+    fileFilter: (req, file, cb) => {
+      if (
+        file.mimetype === "image/png" ||
+        file.mimetype === "image/jpg" ||
+        file.mimetype === "image/jpeg"
+      )
+        return cb(null, true);
+      cb(null, false);
+    },
+  }).single("productImage"),
+);
 
 app.use(express.static(path.join(__dirname, "..", "public")));
+app.use(express.static(path.join(__dirname, "images")));
 
 // initiale express session middleware
 app.use(
@@ -64,6 +102,7 @@ app.use(csrfProtection);
 // initialize flash session
 app.use(flash());
 
+// retreive user from session on every request
 app.use(async (req, res, next) => {
   const userId = req.session.userId;
   if (!userId) {
@@ -72,11 +111,13 @@ app.use(async (req, res, next) => {
 
   try {
     const user = await User.findById(userId);
+    if (!user) {
+      return next();
+    }
     req.user = user;
     return next();
   } catch (err) {
-    console.log("Error: ", err);
-    res.status(500).send("Internal Server Error!");
+    handleServerError(err, 500, next);
   }
 });
 
@@ -86,12 +127,10 @@ if (!isRunDirectly) {
     try {
       // connect to mongoose database
       await mongoose.connect(mongodbUri);
-
       console.log("Connected to MongoDB");
       next();
     } catch (err) {
-      console.error("Failed to connect to MongoDB:", err);
-      res.status(500).send("Server error");
+      handleServerError(err, 500, next);
     }
   });
 }
@@ -108,8 +147,18 @@ app.use(productsRouter);
 app.use(shopRouter);
 app.use(authRouter);
 
+// 500 handler
+app.get("/server-error", getServerErrorPage);
+
 // 404 handler
-app.use(getErrorPage);
+app.use(getNotFoundPage);
+
+// eslint-disable-next-line
+app.use((error, req, res, next) => {
+  res.status(500).render("500.ejs", {
+    title: "Error - Working on it...",
+  });
+});
 
 // Local development only.
 if (isRunDirectly) {
@@ -123,8 +172,7 @@ if (isRunDirectly) {
       console.log(`http://localhost:${port}`);
     });
   } catch (err) {
-    console.error("Failed to connect to MongoDB:", err);
-    process.exit(1);
+    throw new Error(err);
   }
 }
 

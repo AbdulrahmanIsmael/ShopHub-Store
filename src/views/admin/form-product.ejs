@@ -20,6 +20,7 @@
           action="/admin/<%= editing && product ? 'edit-product' : 'add-product' %>"
           method="POST"
           class="product-form"
+          enctype="multipart/form-data"
         >
           <!-- Error Message -->
           <% if (errorMessage && errorMessage.length > 0) { %>
@@ -96,7 +97,7 @@
             >
           </div>
 
-          <div class="form-group">
+          <!-- <div class="form-group">
             <label for="product-image" class="form-label form-label-required"
               >Product Image URL</label
             >
@@ -113,6 +114,28 @@
             <% if(product && product.imageUrl) { %>
               <img src="<%= editing && product && product.imageUrl ? product.imageUrl : "" %>" alt="<%= editing && product && product.title ? product.title : "" %> image">
             <% } %>
+          </div> -->
+
+          <div class="form-group">
+            <label for="product-image" class="form-label form-label-required"
+              >Product Image</label
+            >
+            <div class="file-upload-area" id="file-upload-area">
+              <span class="file-upload-icon">🖼️</span>
+              <p class="file-upload-text">Drag & drop your image here, or</p>
+              <label for="product-image" class="file-upload-btn">Browse Files</label>
+              <input
+                type="file"
+                name="productImage"
+                id="product-image"
+                class="file-upload-input"
+                accept="image/*"
+              />
+              <p class="file-upload-name" id="file-upload-name"></p>
+            </div>
+            <!-- <% if(product && product.imageUrl) { %>
+              <img src="<%= editing && product && product.imageUrl ? product.imageUrl : "" %>" alt="<%= editing && product && product.title ? product.title : "" %> image">
+            <% } %> -->
           </div>
 
           <div class="form-group">
@@ -146,5 +169,6 @@
       </div>
     </main>
     <%- include("../includes/footer.ejs") %>
+    <script src="/js/form-product.js"></script>
   </body>
 </html>
